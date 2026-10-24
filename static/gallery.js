@@ -442,6 +442,23 @@ function openFS(idx, pushHistory = true) {
   updateFSMedia();
 }
 
+// Show a spinner only if the current media takes longer than 200ms to load
+let loadTimer = null;
+function stopLoading() {
+  clearTimeout(loadTimer);
+  loadTimer = null;
+  document.getElementById('fs-spinner').classList.remove('visible');
+}
+function watchLoading(el, doneEvent) {
+  stopLoading();
+  const done = () => stopLoading();
+  el.addEventListener(doneEvent, done, { once: true });
+  el.addEventListener('error', done, { once: true });
+  loadTimer = setTimeout(() => {
+    document.getElementById('fs-spinner').classList.add('visible');
+  }, 200);
+}
+
 function stopVideo() {
   const vid = document.getElementById('fs-vid');
   vid.pause();
@@ -451,6 +468,7 @@ function stopVideo() {
 }
 
 function closeFSUI() {
+  stopLoading();
   stopVideo();
   showControls();
   document.getElementById('fs-img').style.display = 'none';
@@ -493,10 +511,13 @@ function updateFSMedia() {
     vid.style.display = 'block';
     vid.src = src;
     vid.load();
+    watchLoading(vid, 'loadeddata');
   } else {
     stopVideo();
     img.style.display = 'block';
     img.src = src;
+    if (img.complete) stopLoading();
+    else watchLoading(img, 'load');
   }
 
   document.getElementById('fs-name').textContent = item.name;
