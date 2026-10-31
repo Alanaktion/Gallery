@@ -592,12 +592,33 @@ document.getElementById('fs-vid').addEventListener('dblclick', toggleBrowserFS);
 
 const fsEl = document.getElementById('fullscreen');
 
+// While a video is playing, controls also hide after a few seconds idle
+const IDLE_HIDE_MS = 3000;
+let idleTimer = null;
+
 function hideControls() {
+  clearTimeout(idleTimer);
   fsEl.classList.add('controls-hidden');
 }
 
 function showControls() {
   fsEl.classList.remove('controls-hidden');
+  scheduleIdleHide();
+}
+
+function scheduleIdleHide() {
+  clearTimeout(idleTimer);
+  const vid = document.getElementById('fs-vid');
+  if (!fsEl.classList.contains('video-mode') || vid.paused) return;
+  idleTimer = setTimeout(() => {
+    if (!fsEl.classList.contains('video-mode') || vid.paused) return;
+    // Don't yank controls out from under the pointer or an active seek drag
+    if (fsEl.querySelector('.vid-bar:hover, .fs-actions:hover, .nav-btn:hover, .vid-slider.dragging')) {
+      scheduleIdleHide();
+    } else {
+      hideControls();
+    }
+  }, IDLE_HIDE_MS);
 }
 
 fsEl.addEventListener('mousemove', showControls);
@@ -684,6 +705,10 @@ function togglePlay() {
 }
 
 for (const ev of ['play', 'pause', 'emptied', 'ended']) fsVid.addEventListener(ev, updatePlayUI);
+// Start the idle countdown on play; bring controls back when paused
+fsVid.addEventListener('play', scheduleIdleHide);
+fsVid.addEventListener('pause', showControls);
+fsVid.addEventListener('ended', showControls);
 for (const ev of ['timeupdate', 'durationchange', 'loadedmetadata', 'progress', 'seeked', 'emptied']) {
   fsVid.addEventListener(ev, updateSeekUI);
 }
