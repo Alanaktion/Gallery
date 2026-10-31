@@ -26,7 +26,7 @@
 <div id="fullscreen" role="dialog" aria-modal="true">
   <div id="fs-stage">
     <img id="fs-img" src="" alt="" draggable="false" style="display:none">
-    <video id="fs-vid" autoplay controls controlslist="nofullscreen" style="display:none"></video>
+    <video id="fs-vid" autoplay playsinline style="display:none"></video>
   </div>
   <div id="fs-spinner" aria-hidden="true"></div>
   <button class="nav-btn" id="btn-prev" aria-label="Previous" title="Previous (←)">&#8249;</button>
@@ -41,6 +41,33 @@
       <button class="act-btn" id="btn-fav" title="Add to favorites (F)">★</button>
       <button class="act-btn" id="btn-del" title="Move to trash (D / Delete)">🗑</button>
       <button class="act-btn" id="btn-close" title="Close (Esc)">✕</button>
+    </div>
+  </div>
+  <div class="vid-bar" id="vid-bar">
+    <button class="vid-btn" id="vid-play" title="Play (Space)" aria-label="Play">
+      <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+    </button>
+    <span class="vid-time" id="vid-time">0:00</span>
+    <div class="vid-slider" id="vid-seek" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+      <div class="vid-track">
+        <div class="vid-buffered" id="vid-buffered"></div>
+        <div class="vid-fill"></div>
+      </div>
+      <div class="vid-thumb"></div>
+      <div class="vid-hover-time" id="vid-hover-time"></div>
+    </div>
+    <span class="vid-time" id="vid-duration">0:00</span>
+    <button class="vid-btn" id="vid-loop" title="Loop (L)" aria-label="Loop" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
+    </button>
+    <button class="vid-btn" id="vid-mute" title="Mute (M)" aria-label="Mute">
+      <svg class="ico-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+      <svg class="ico-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm18.3 0.1-1.4-1.4L17 10.6l-2.9-2.9-1.4 1.4 2.9 2.9-2.9 2.9 1.4 1.4 2.9-2.9 2.9 2.9 1.4-1.4-2.9-2.9z"/></svg>
+    </button>
+    <div class="vid-slider vid-volume" id="vid-volume" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+      <div class="vid-track"><div class="vid-fill"></div></div>
+      <div class="vid-thumb"></div>
     </div>
   </div>
 </div>

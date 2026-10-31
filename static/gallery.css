@@ -149,6 +149,15 @@ body {
 .list-btn:hover { background: #1e1e1e; }
 .list-icon { font-size: 1rem; flex-shrink: 0; }
 .list-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ddd; }
+.list-date {
+  margin-left: auto;
+  padding-left: 1rem;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: #666;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 .empty {
   color: #555;
@@ -235,6 +244,8 @@ body {
 /* Controls hidden when keyboard is driving */
 #fullscreen.controls-hidden .nav-btn { opacity: 0; pointer-events: none; }
 #fullscreen.controls-hidden .fs-bar  { opacity: 0; pointer-events: none; }
+#fullscreen.controls-hidden .vid-bar { opacity: 0; pointer-events: none; }
+#fullscreen.controls-hidden.video-mode #fs-stage { cursor: none; }
 
 .fs-bar {
   position: absolute;
@@ -316,6 +327,121 @@ body {
 @keyframes toastfade {
   0%, 65% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* ── Video controls ──────────────────────────────────────── */
+.vid-bar {
+  display: none;
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1.5rem 1rem 0.75rem;
+  background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+  transition: opacity 0.3s;
+}
+#fullscreen.video-mode .vid-bar { display: flex; }
+/* Keep toasts clear of the video bar */
+body:has(#fullscreen.video-mode) .toast { bottom: 4.5rem; }
+
+.vid-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #ddd;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.vid-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.vid-btn.active { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.35); color: #fff; }
+.vid-btn svg { width: 1.35rem; height: 1.35rem; fill: currentColor; }
+.vid-btn .ico-pause, .vid-btn .ico-muted { display: none; }
+#vid-play.playing .ico-play { display: none; }
+#vid-play.playing .ico-pause { display: block; }
+#vid-mute.muted .ico-vol { display: none; }
+#vid-mute.muted .ico-muted { display: block; }
+#vid-loop:not(.active) { color: #888; }
+
+.vid-time {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: #bbb;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5rem;
+  text-align: center;
+}
+
+/* Generic slider: --pos (0–1) drives fill and thumb, --buf the buffered bar */
+.vid-slider {
+  --pos: 0;
+  --buf: 0;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 1.5rem;
+  cursor: pointer;
+  touch-action: none;
+}
+.vid-track {
+  position: absolute;
+  left: 0; right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.18);
+  overflow: hidden;
+  transition: height 0.1s, margin-top 0.1s;
+}
+.vid-buffered, .vid-fill {
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+}
+.vid-buffered { width: calc(var(--buf) * 100%); background: rgba(255,255,255,0.25); }
+.vid-fill { width: calc(var(--pos) * 100%); background: #7ab8f5; }
+.vid-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pos) * 100%);
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #fff;
+  transform: scale(0);
+  transition: transform 0.1s;
+  pointer-events: none;
+}
+.vid-slider:hover .vid-track, .vid-slider.dragging .vid-track { height: 6px; margin-top: -3px; }
+.vid-slider:hover .vid-thumb, .vid-slider.dragging .vid-thumb { transform: scale(1); }
+.vid-volume { flex: 0 0 5rem; }
+
+.vid-hover-time {
+  display: none;
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  background: rgba(0,0,0,0.8);
+  color: #ddd;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.vid-slider:hover .vid-hover-time, .vid-slider.dragging .vid-hover-time { display: block; }
+
+@media (max-width: 600px) {
+  .vid-volume { display: none; }
+  .vid-bar { gap: 0.35rem; padding-left: 0.5rem; padding-right: 0.5rem; }
 }
 
 /* ── Loading indicator ───────────────────────────────────── */

@@ -363,6 +363,19 @@ function makeGridVideo(name) {
   return item;
 }
 
+// Compact local date for list rows: "Mar 4, 14:05" this year, "Mar 4, 2023" otherwise
+function makeListDate(mtime) {
+  const el = document.createElement('span');
+  el.className = 'list-date';
+  if (mtime == null) return el;
+  const d = new Date(mtime * 1000);
+  el.textContent = d.getFullYear() === new Date().getFullYear()
+    ? d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  el.title = 'Modified ' + d.toLocaleString();
+  return el;
+}
+
 function renderList(data, container) {
   const frag = document.createDocumentFragment();
   const ul = document.createElement('ul');
@@ -388,6 +401,7 @@ function renderList(data, container) {
 
     btn.appendChild(icon);
     btn.appendChild(nm);
+    btn.appendChild(makeListDate(data.dir_mtimes?.[d]));
     btn.addEventListener('click', e => {
       if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
@@ -399,7 +413,7 @@ function renderList(data, container) {
   }
 
   for (let i = 0; i < data.media.length; i++) {
-    const {name, type} = data.media[i];
+    const {name, type, mtime} = data.media[i];
     const li = document.createElement('li');
     li.className = 'list-item';
 
@@ -417,6 +431,7 @@ function renderList(data, container) {
 
     btn.appendChild(icon);
     btn.appendChild(nm);
+    btn.appendChild(makeListDate(mtime));
 
     bindOpenFS(btn, i);
     li.appendChild(btn);
@@ -471,6 +486,7 @@ function closeFSUI() {
   stopLoading();
   stopVideo();
   showControls();
+  fsEl.classList.remove('video-mode');
   document.getElementById('fs-img').style.display = 'none';
   document.getElementById('fs-img').src = '';
   document.getElementById('fullscreen').style.display = 'none';
@@ -505,6 +521,7 @@ function updateFSMedia() {
   const img = document.getElementById('fs-img');
   const vid = document.getElementById('fs-vid');
 
+  fsEl.classList.toggle('video-mode', item.type === 'video');
   if (item.type === 'video') {
     img.style.display = 'none';
     img.src = '';
@@ -586,6 +603,149 @@ function showControls() {
 fsEl.addEventListener('mousemove', showControls);
 fsEl.addEventListener('touchstart', showControls, { passive: true });
 
+// ── Custom video controls ────────────────────────────────────
+
+const fsVid = document.getElementById('fs-vid');
+const vidPlayBtn = document.getElementById('vid-play');
+const vidLoopBtn = document.getElementById('vid-loop');
+const vidMuteBtn = document.getElementById('vid-mute');
+const vidSeek = document.getElementById('vid-seek');
+const vidVolume = document.getElementById('vid-volume');
+const vidTime = document.getElementById('vid-time');
+const vidDuration = document.getElementById('vid-duration');
+const vidHoverTime = document.getElementById('vid-hover-time');
+let seekDragging = false;
+let vidRaf = 0;
+
+function fmtTime(t) {
+  if (!isFinite(t) || t < 0) t = 0;
+  t = Math.floor(t);
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+  const ss = String(sec).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+function vidDur() {
+  return isFinite(fsVid.duration) ? fsVid.duration : 0;
+}
+
+function setSeekPos(t) {
+  const dur = vidDur();
+  vidSeek.style.setProperty('--pos', dur ? Math.min(1, t / dur) : 0);
+  vidSeek.setAttribute('aria-valuenow', Math.floor(t));
+  vidSeek.setAttribute('aria-valuetext', fmtTime(t));
+  vidTime.textContent = fmtTime(t);
+}
+
+function updateSeekUI() {
+  const dur = vidDur();
+  vidDuration.textContent = fmtTime(dur);
+  vidSeek.setAttribute('aria-valuemax', Math.floor(dur));
+  if (!seekDragging) setSeekPos(fsVid.currentTime);
+  // Show the buffered range the playhead is in
+  let buf = 0;
+  const b = fsVid.buffered;
+  for (let i = 0; i < b.length; i++) {
+    if (b.start(i) <= fsVid.currentTime + 0.5) buf = b.end(i);
+  }
+  vidSeek.style.setProperty('--buf', dur ? Math.min(1, buf / dur) : 0);
+}
+
+function updatePlayUI() {
+  const playing = !fsVid.paused;
+  vidPlayBtn.classList.toggle('playing', playing);
+  vidPlayBtn.title = playing ? 'Pause (Space)' : 'Play (Space)';
+  vidPlayBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  // Animate the seek bar smoothly while playing (timeupdate is only ~4Hz)
+  cancelAnimationFrame(vidRaf);
+  if (playing) {
+    const tick = () => { updateSeekUI(); vidRaf = requestAnimationFrame(tick); };
+    vidRaf = requestAnimationFrame(tick);
+  }
+}
+
+function updateVolumeUI() {
+  const muted = fsVid.muted || fsVid.volume === 0;
+  vidMuteBtn.classList.toggle('muted', muted);
+  vidMuteBtn.title = muted ? 'Unmute (M)' : 'Mute (M)';
+  vidMuteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  const vol = muted ? 0 : fsVid.volume;
+  vidVolume.style.setProperty('--pos', vol);
+  vidVolume.setAttribute('aria-valuenow', Math.round(vol * 100));
+}
+
+function updateLoopUI() {
+  vidLoopBtn.classList.toggle('active', fsVid.loop);
+  vidLoopBtn.setAttribute('aria-pressed', fsVid.loop);
+}
+
+function togglePlay() {
+  fsVid.paused ? fsVid.play() : fsVid.pause();
+}
+
+for (const ev of ['play', 'pause', 'emptied', 'ended']) fsVid.addEventListener(ev, updatePlayUI);
+for (const ev of ['timeupdate', 'durationchange', 'loadedmetadata', 'progress', 'seeked', 'emptied']) {
+  fsVid.addEventListener(ev, updateSeekUI);
+}
+fsVid.addEventListener('volumechange', updateVolumeUI);
+
+fsVid.addEventListener('click', e => { if (e.button === 0) togglePlay(); });
+vidPlayBtn.addEventListener('click', togglePlay);
+vidLoopBtn.addEventListener('click', () => { fsVid.loop = !fsVid.loop; updateLoopUI(); });
+vidMuteBtn.addEventListener('click', () => {
+  if (fsVid.muted || fsVid.volume === 0) {
+    fsVid.muted = false;
+    if (fsVid.volume === 0) fsVid.volume = 0.5;
+  } else {
+    fsVid.muted = true;
+  }
+});
+
+// Drag-to-set slider; onSet(frac) is called with 0–1 on press and while dragging
+function bindSlider(el, onSet, onHover) {
+  const frac = e => {
+    const r = el.getBoundingClientRect();
+    return r.width ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0;
+  };
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    onSet(frac(e), true);
+  });
+  el.addEventListener('pointermove', e => {
+    if (onHover) onHover(frac(e));
+    if (el.hasPointerCapture(e.pointerId)) onSet(frac(e), true);
+  });
+  const end = e => {
+    if (!el.classList.contains('dragging')) return;
+    el.classList.remove('dragging');
+    onSet(frac(e), false);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+bindSlider(vidSeek, (f, dragging) => {
+  const dur = vidDur();
+  if (!dur) return;
+  seekDragging = dragging;
+  setSeekPos(f * dur);
+  fsVid.currentTime = f * dur;
+}, f => {
+  vidHoverTime.style.left = (f * 100) + '%';
+  vidHoverTime.textContent = fmtTime(f * vidDur());
+});
+
+bindSlider(vidVolume, f => {
+  fsVid.volume = Math.round(f * 100) / 100;
+  fsVid.muted = f === 0;
+});
+
+updateVolumeUI();
+updateLoopUI();
+
 // ── Keyboard shortcuts ────────────────────────────────────────
 
 // Capture phase on window so these run before a focused <video>'s built-in
@@ -618,6 +778,7 @@ window.addEventListener('keydown', e => {
     vid.currentTime = Math.min(vid.duration || Infinity, vid.currentTime + (key === 'k' ? 10 : 5));
   } else if (isVideo && key === 'l') {
     vid.loop = !vid.loop;
+    updateLoopUI();
     showToast(vid.loop ? '🔁 Loop on' : '🔁 Loop off');
   } else if (isVideo && key === 'm') {
     vid.muted = !vid.muted;

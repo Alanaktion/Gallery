@@ -33,4 +33,6 @@ For videos:
 | `M` | Mute |
 | `L` | Toggle loop |
 
+Clicking a video toggles play/pause; double-click toggles browser fullscreen.
+
 In the folder view, `Backspace` goes up a folder.

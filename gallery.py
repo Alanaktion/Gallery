@@ -365,6 +365,13 @@ class Handler(BaseHTTPRequestHandler):
              and e.suffix.lower() in ALL_MEDIA_EXTS],
             key=natural_key,
         )
+
+        def mtime(name: str) -> float | None:
+            try:
+                return (abs_path / name).stat().st_mtime
+            except OSError:
+                return None
+
         fav_dirs = [
             d for d in dirs
             if (abs_path / d / 'fav').is_dir()
@@ -372,8 +379,10 @@ class Handler(BaseHTTPRequestHandler):
         ]
         self.send_json({
             'dirs': dirs,
+            'dir_mtimes': {d: mtime(d) for d in dirs},
             'fav_dirs': fav_dirs,
-            'media': [{'name': n, 'type': media_type(n)} for n in media],
+            'media': [{'name': n, 'type': media_type(n), 'mtime': mtime(n)}
+                      for n in media],
             'has_trash': 'trash' in dirs,
             'has_fav': 'fav' in dirs,
             'can_fav': not fav_blocked(rel),
