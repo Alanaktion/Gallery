@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
   <title>Review</title>
   <link rel="stylesheet" href="/static/gallery.css">
 </head>
@@ -29,6 +33,7 @@
     <video id="fs-vid" autoplay playsinline style="display:none"></video>
   </div>
   <div id="fs-spinner" aria-hidden="true"></div>
+  <div id="swipe-badge" aria-hidden="true"></div>
   <button class="nav-btn" id="btn-prev" aria-label="Previous" title="Previous (←)">&#8249;</button>
   <button class="nav-btn" id="btn-next" aria-label="Next" title="Next (→)">&#8250;</button>
   <div class="fs-bar">

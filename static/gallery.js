@@ -59,6 +59,7 @@ function applyFitMode() {
   document.getElementById('btn-fit').classList.toggle('active', fitMode === 'contain');
   clearTimeout(zoomTimer);
   setZoom(false);
+  resetTouch();
 }
 
 function toggleFitMode() {
@@ -124,7 +125,7 @@ fsImg.addEventListener('load', updateZoomable);
 window.addEventListener('resize', updateZoomable);
 
 fsImg.addEventListener('click', e => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || isTouch()) return;
   if (drag && drag.moved) { drag = null; return; }
   drag = null;
   // Delay so a double-click (browser fullscreen) doesn't also toggle zoom
@@ -152,6 +153,190 @@ fsImg.addEventListener('pointermove', e => {
 
 fsImg.addEventListener('pointerup', () => fsStage.classList.remove('dragging'));
 fsImg.addEventListener('pointercancel', () => { fsStage.classList.remove('dragging'); drag = null; });
+
+// ── Touch gestures ──────────────────────────────────────────
+// Swipe left/right to browse, up to fav, down to trash. Tap toggles the
+// controls, double-tap and pinch zoom. Mouse behaviour is handled elsewhere.
+
+const SLOP_PX = 10;        // movement before a touch stops being a tap
+const EDGE_PX = 24;        // leave edge swipes to the system back gesture
+const SWIPE_ACT_PX = 120;  // vertical distance that commits fav/trash
+const DOUBLE_TAP_MS = 300;
+
+let lastPointerType = 'mouse';
+window.addEventListener('pointerdown', e => { lastPointerType = e.pointerType; }, true);
+const isTouch = () => lastPointerType !== 'mouse';
+
+const pointers = new Map();  // active touches on the stage: id → {x, y}
+let gesture = null;          // {x, y, time, panX, panY, axis, moved, noSwipe}
+let scale = 1, panX = 0, panY = 0;  // touch zoom, as a CSS transform
+let lastTap = null, tapTimer = null;
+
+const fsMedia = () => {
+  const vid = document.getElementById('fs-vid');
+  return vid.style.display === 'block' ? vid : fsImg;
+};
+
+function resetSwipe(animate = false) {
+  const el = fsMedia();
+  for (const m of [fsImg, document.getElementById('fs-vid')]) {
+    m.classList.toggle('snapping', animate && m === el);
+    m.style.transform = '';
+  }
+  document.getElementById('swipe-badge').className = '';
+}
+
+function resetTouch() {
+  clearTimeout(tapTimer);
+  lastTap = gesture = null;
+  pointers.clear();
+  scale = 1;
+  panX = panY = 0;
+  resetSwipe();
+}
+
+// Scale and pan the image, keeping its edges from leaving the screen edges
+function applyZoom() {
+  const s = fitScale() * scale;
+  const maxX = Math.max(0, (fsImg.naturalWidth * s - fsStage.clientWidth) / 2);
+  const maxY = Math.max(0, (fsImg.naturalHeight * s - fsStage.clientHeight) / 2);
+  panX = Math.max(-maxX, Math.min(maxX, panX));
+  panY = Math.max(-maxY, Math.min(maxY, panY));
+  fsImg.classList.remove('snapping');
+  fsImg.style.transform = scale === 1 ? '' : `translate(${panX}px, ${panY}px) scale(${scale})`;
+}
+
+// Zoom to `next`, keeping the image point at screen position `from` under `to`
+function zoomTo(next, from, to = from) {
+  const cx = fsStage.clientWidth / 2, cy = fsStage.clientHeight / 2;
+  next = Math.max(1, Math.min(Math.max(4, 2 / fitScale()), next));
+  const k = next / scale;
+  panX = to.x - cx - (from.x - cx - panX) * k;
+  panY = to.y - cy - (from.y - cy - panY) * k;
+  scale = next;
+  applyZoom();
+}
+
+function pinchShape() {
+  const [a, b] = pointers.values();
+  return {
+    dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+  };
+}
+
+function tap(e) {
+  const t = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+  clearTimeout(tapTimer);
+  if (lastTap && t.time - lastTap.time < DOUBLE_TAP_MS &&
+      Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 40) {
+    lastTap = null;
+    if (fsMedia() !== fsImg || !fsImg.naturalWidth) return;
+    const actual = 1 / fitScale();
+    zoomTo(scale > 1 ? 1 : actual > 1.05 ? actual : 2.5, t);
+    return;
+  }
+  lastTap = t;
+  tapTimer = setTimeout(() => {
+    fsEl.classList.contains('controls-hidden') ? showControls() : hideControls();
+  }, DOUBLE_TAP_MS);
+}
+
+// The button a vertical swipe would press, or null if it isn't available
+function swipeButton(dy) {
+  const btn = document.getElementById(dy < 0 ? 'btn-fav' : 'btn-del');
+  return btn.style.display === 'none' ? null : btn;
+}
+
+function dragSwipe(dx, dy) {
+  const el = fsMedia();
+  el.classList.remove('snapping');
+  const badge = document.getElementById('swipe-badge');
+  if (gesture.axis === 'x') {
+    const blocked = document.getElementById(dx < 0 ? 'btn-next' : 'btn-prev').disabled;
+    el.style.transform = `translateX(${blocked ? dx / 3 : dx}px)`;
+    return;
+  }
+  const btn = swipeButton(dy);
+  el.style.transform = `translateY(${btn ? dy : dy / 3}px)`;
+  badge.textContent = dy > 0 ? '🗑' : inFavDir() ? '☆' : '★';
+  badge.className = !btn ? '' :
+    (dy < 0 ? 'fav' : 'del') + (Math.abs(dy) > SWIPE_ACT_PX ? ' armed' : '');
+}
+
+function endSwipe(dx, dy, ms) {
+  if (gesture.axis === 'x') {
+    const far = Math.abs(dx) > fsStage.clientWidth / 4;
+    const flick = Math.abs(dx) > 30 && Math.abs(dx) / ms > 0.5;
+    const btn = document.getElementById(dx < 0 ? 'btn-next' : 'btn-prev');
+    if ((far || flick) && !btn.disabled) { resetSwipe(); btn.click(); return; }
+  } else if (Math.abs(dy) > SWIPE_ACT_PX) {
+    swipeButton(dy)?.click();
+  }
+  resetSwipe(true);
+}
+
+fsStage.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  if (zoomed) setZoom(false);  // mouse click-zoom left on, on a hybrid device
+  if (e.isPrimary) pointers.clear();
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    gesture = {
+      x: e.clientX, y: e.clientY, time: e.timeStamp, panX, panY, axis: null, moved: false,
+      noSwipe: e.clientX < EDGE_PX || e.clientX > window.innerWidth - EDGE_PX,
+    };
+  } else {
+    clearTimeout(tapTimer);
+    lastTap = null;
+    if (scale === 1) resetSwipe();
+  }
+});
+
+fsStage.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p || !gesture) return;
+  const before = pointers.size === 2 ? pinchShape() : null;
+  p.x = e.clientX;
+  p.y = e.clientY;
+  if (before) {
+    if (fsMedia() !== fsImg || !fsImg.naturalWidth) return;
+    const after = pinchShape();
+    zoomTo(scale * after.dist / before.dist, before.mid, after.mid);
+    return;
+  }
+  if (pointers.size > 1) return;
+  const dx = p.x - gesture.x, dy = p.y - gesture.y;
+  if (!gesture.moved && Math.hypot(dx, dy) < SLOP_PX) return;
+  gesture.moved = true;
+  if (scale > 1) {
+    panX = gesture.panX + dx;
+    panY = gesture.panY + dy;
+    applyZoom();
+  } else if (!gesture.noSwipe && !actionPending) {
+    gesture.axis ||= Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    dragSwipe(dx, dy);
+  }
+});
+
+function endPointer(e) {
+  if (!pointers.delete(e.pointerId) || !gesture) return;
+  if (pointers.size) {
+    // A pinch lifting one finger: the other may keep panning, but not swipe
+    const [rest] = pointers.values();
+    gesture = { x: rest.x, y: rest.y, panX, panY, axis: null, moved: true, noSwipe: true };
+    return;
+  }
+  if (e.type === 'pointercancel') resetSwipe(true);
+  else if (!gesture.moved) tap(e);
+  else if (gesture.axis) endSwipe(e.clientX - gesture.x, e.clientY - gesture.y, e.timeStamp - gesture.time);
+  gesture = null;
+}
+fsStage.addEventListener('pointerup', endPointer);
+fsStage.addEventListener('pointercancel', endPointer);
+// Long-press would otherwise open the browser's image menu mid-gesture
+fsStage.addEventListener('contextmenu', e => { if (isTouch()) e.preventDefault(); });
+window.addEventListener('resize', resetTouch);
 
 applyFitMode();
 
@@ -236,6 +421,7 @@ function renderBreadcrumb() {
     });
     bc.appendChild(crumb);
   }
+  bc.scrollLeft = bc.scrollWidth;  // keep the current folder visible on narrow screens
 }
 
 function renderMedia(data) {
@@ -485,6 +671,7 @@ function stopVideo() {
 function closeFSUI() {
   stopLoading();
   stopVideo();
+  resetTouch();
   showControls();
   fsEl.classList.remove('video-mode');
   document.getElementById('fs-img').style.display = 'none';
@@ -574,7 +761,7 @@ document.getElementById('btn-next').addEventListener('click', () => {
 document.getElementById('btn-close').addEventListener('click', closeFS);
 
 function toggleBrowserFS(e) {
-  if (e.button !== 0) {
+  if (e.button !== 0 || isTouch()) {
     return;
   }
   e.preventDefault();
@@ -613,7 +800,9 @@ function scheduleIdleHide() {
   idleTimer = setTimeout(() => {
     if (!fsEl.classList.contains('video-mode') || vid.paused) return;
     // Don't yank controls out from under the pointer or an active seek drag
-    if (fsEl.querySelector('.vid-bar:hover, .fs-actions:hover, .nav-btn:hover, .vid-slider.dragging')) {
+    // (:hover sticks after a tap, so it only counts for a mouse)
+    const hovered = !isTouch() && fsEl.querySelector('.vid-bar:hover, .fs-actions:hover, .nav-btn:hover');
+    if (hovered || fsEl.querySelector('.vid-slider.dragging')) {
       scheduleIdleHide();
     } else {
       hideControls();
@@ -621,8 +810,12 @@ function scheduleIdleHide() {
   }, IDLE_HIDE_MS);
 }
 
-fsEl.addEventListener('mousemove', showControls);
-fsEl.addEventListener('touchstart', showControls, { passive: true });
+// Pointer events, not mousemove: taps fire emulated mouse events
+fsEl.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showControls(); });
+// Touching a control restarts the idle countdown
+for (const el of fsEl.querySelectorAll('.fs-bar, .vid-bar, .nav-btn')) {
+  el.addEventListener('pointerdown', showControls);
+}
 
 // ── Custom video controls ────────────────────────────────────
 
@@ -714,7 +907,7 @@ for (const ev of ['timeupdate', 'durationchange', 'loadedmetadata', 'progress', 
 }
 fsVid.addEventListener('volumechange', updateVolumeUI);
 
-fsVid.addEventListener('click', e => { if (e.button === 0) togglePlay(); });
+fsVid.addEventListener('click', e => { if (e.button === 0 && !isTouch()) togglePlay(); });
 vidPlayBtn.addEventListener('click', togglePlay);
 vidLoopBtn.addEventListener('click', () => { fsVid.loop = !fsVid.loop; updateLoopUI(); });
 vidMuteBtn.addEventListener('click', () => {
@@ -866,8 +1059,11 @@ async function postAction(endpoint) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path }),
     });
-    if (res.ok) return true;
     const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const dir = dirPath, idx = mediaIdx;
+      return () => undoMove(d.dest, path, item, idx, dir);
+    }
     showToast('Error: ' + (d.error || res.status));
   } catch {
     showToast('Network error');
@@ -877,6 +1073,31 @@ async function postAction(endpoint) {
   // Reload the video stopped above
   if (item.type === 'video' && fsEl.style.display === 'block') updateFSMedia();
   return false;
+}
+
+// Move the file back and, if its folder is still open in the viewer, show it again
+async function undoMove(from, to, item, idx, dir) {
+  try {
+    const res = await fetch('/api/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: from, to }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      showToast('Error: ' + (d.error || res.status));
+      return;
+    }
+  } catch { showToast('Network error'); return; }
+  showToast('↩ Undone');
+  if (dirPath === dir && fsEl.style.display === 'block') {
+    browseModified = true;
+    dirMedia.splice(idx, 0, item);
+    mediaIdx = Math.min(idx, dirMedia.length - 1);
+    updateFSMedia();
+  } else {
+    navigate(dirPath, 'replace');
+  }
 }
 
 // In a fav/ dir the fav button un-favorites; elsewhere it's hidden if favoriting is blocked
@@ -890,19 +1111,24 @@ function updateFavBtn(data) {
 
 document.getElementById('btn-fav').addEventListener('click', async () => {
   if (inFavDir()) {
-    if (await postAction('/api/unfavorite')) {
-      showToast('☆ Removed from favorites');
+    const undo = await postAction('/api/unfavorite');
+    if (undo) {
+      showToast('☆ Removed from favorites', undo);
       removeCurrentAndAdvance();
     }
-  } else if (await postAction('/api/favorite')) {
-    showToast('★ Added to favorites');
-    removeCurrentAndAdvance();
+  } else {
+    const undo = await postAction('/api/favorite');
+    if (undo) {
+      showToast('★ Added to favorites', undo);
+      removeCurrentAndAdvance();
+    }
   }
 });
 
 document.getElementById('btn-del').addEventListener('click', async () => {
-  if (await postAction('/api/delete')) {
-    showToast('🗑 Moved to trash');
+  const undo = await postAction('/api/delete');
+  if (undo) {
+    showToast('🗑 Moved to trash', undo);
     removeCurrentAndAdvance();
   }
 });
@@ -983,14 +1209,21 @@ document.getElementById('btn-delete-dir').addEventListener('click', async () => 
   } catch { showToast('Network error'); }
 });
 
-function showToast(msg) {
+function showToast(msg, undo) {
   // Replace any visible toast so rapid repeats (e.g. volume) don't stack
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
+  if (undo) {
+    el.classList.add('with-undo');
+    const btn = document.createElement('button');
+    btn.textContent = 'Undo';
+    btn.addEventListener('click', () => { el.remove(); undo(); });
+    el.appendChild(btn);
+  }
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2300);
+  setTimeout(() => el.remove(), undo ? 5000 : 2300);
 }
 
 // ── Boot ─────────────────────────────────────────────────────

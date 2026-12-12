@@ -10,6 +10,22 @@ Optional environment variables:
 - `GALLERY_NO_FAV`: a `:`-separated list of paths (relative to the media root) where favoriting files and folders is disabled, at or below each path, e.g. `GALLERY_NO_FAV=Screenshots:Phone/DCIM`. Un-favoriting and trash still work there.
 - `GALLERY_NO_DELETE`: set to `1` to disable permanent deletion (Empty Trash, Keep Favs Only, Delete Directory). Moving files to trash still works, since it's reversible.
 
+## Touch gestures
+
+In the viewer on a phone or tablet:
+
+| Gesture | Action |
+| --- | --- |
+| Swipe left / right | Next / previous |
+| Swipe up | Favorite (un-favorite in a `fav` folder) |
+| Swipe down | Move to trash |
+| Tap | Show / hide controls |
+| Double-tap / pinch | Zoom images; drag to pan |
+
+The message shown after a favorite or trash has an Undo button (also with mouse and keyboard).
+
+Use your browser's "Add to Home Screen" to open the gallery without browser chrome. Android only installs it as an app over HTTPS.
+
 ## Keyboard shortcuts
 
 In the viewer:

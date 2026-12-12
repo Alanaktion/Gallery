@@ -115,6 +115,13 @@ def safe_dest_dir(parent: Path, name: str) -> Path | None:
     return d
 
 
+def base_dir(d: Path) -> Path:
+    """Return d with any trailing fav/ and trash/ components stripped."""
+    while d != ROOT and d.name in ('fav', 'trash'):
+        d = d.parent
+    return d
+
+
 # ---------------------------------------------------------------------------
 # HTTP handler
 # ---------------------------------------------------------------------------
@@ -175,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
             self._api_unfavorite(body['path'])
         elif p == '/api/delete':
             self._api_move(body['path'], 'trash')
+        elif p == '/api/restore':
+            self._api_restore(body['path'], body.get('to'))
         elif p == '/api/empty-trash':
             self._api_empty_trash(body['path'])
         elif p == '/api/empty-nonfavs':
@@ -204,15 +213,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _serve_static(self, name: str) -> None:
-        allowed = {'gallery.css': 'text/css', 'gallery.js': 'text/javascript'}
+        allowed = {
+            'gallery.css': 'text/css', 'gallery.js': 'text/javascript',
+            'icon-180.png': 'image/png', 'icon-512.png': 'image/png',
+            'manifest.webmanifest': 'application/manifest+json',
+        }
         if name not in allowed:
             self.send_error(404)
             return
-        try:
-            body = (STATIC_DIR / name).read_bytes()
-        except OSError:
-            self.send_error(404)
-            return
+        if name == 'manifest.webmanifest':  # generated so it carries TITLE
+            body = json.dumps({
+                'name': TITLE, 'short_name': TITLE, 'start_url': '/',
+                'display': 'standalone',
+                'background_color': '#111111', 'theme_color': '#111111',
+                'icons': [{'src': f'/static/icon-{n}.png', 'type': 'image/png',
+                           'sizes': f'{n}x{n}'} for n in (180, 512)],
+            }).encode()
+        else:
+            try:
+                body = (STATIC_DIR / name).read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
         self.send_response(200)
         self.send_header('Content-Type', allowed[name])
         self.send_header('Content-Length', str(len(body)))
@@ -454,6 +476,35 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         self.send_json({'ok': True, 'dest': str(dest.relative_to(ROOT))})
+
+    def _api_restore(self, rel: str, to: str) -> None:
+        """Undo a favorite/unfavorite/delete: move rel back to the path `to`."""
+        abs_src = self._resolve_media(rel)
+        if abs_src is None:
+            return
+
+        abs_dest = resolve_safe(to) if validate_rel_path(to) else None
+        if (abs_dest is None or abs_dest.suffix != abs_src.suffix
+                or not abs_dest.parent.is_dir()
+                or base_dir(abs_dest.parent) != base_dir(abs_src.parent)):
+            self.err_json('invalid restore target', 400)
+            return
+
+        if abs_dest.parent.name == 'fav' and fav_blocked(to):
+            self.err_json('favorites are disabled here', 403)
+            return
+
+        if abs_dest.exists():
+            self.err_json('a file already exists there', 409)
+            return
+
+        try:
+            shutil.move(str(abs_src), str(abs_dest))
+        except OSError as e:
+            self.err_json(str(e), 500)
+            return
+
+        self.send_json({'ok': True})
 
     def _api_favdir(self, rel: str) -> None:
         if not validate_rel_path(rel):
