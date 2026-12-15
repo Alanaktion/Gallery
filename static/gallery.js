@@ -343,8 +343,11 @@ applyFitMode();
 // ── Directory navigation ─────────────────────────────────────
 
 let lastData = null;
+const scrollByPath = new Map();  // dir path -> scrollY, restored on back/forward
 
 async function navigate(path, historyMode = 'push') {
+  if (path !== dirPath) scrollByPath.set(dirPath, window.scrollY);
+  const restoreY = historyMode === 'none' && path !== dirPath ? scrollByPath.get(path) : undefined;
   dirPath = path;
   const token = ++navToken;
 
@@ -369,6 +372,7 @@ async function navigate(path, historyMode = 'push') {
   lastData = data;
   renderBreadcrumb();
   renderMedia(data);
+  if (restoreY != null) window.scrollTo(0, restoreY);
   document.getElementById('btn-empty-trash').style.display = data.has_trash && data.can_delete ? '' : 'none';
   const showEmptyNonFavs = data.has_fav && data.media.length && data.can_delete;
   document.getElementById('btn-empty-nonfavs').style.display = showEmptyNonFavs ? '' : 'none';
@@ -1062,6 +1066,7 @@ async function postAction(endpoint) {
     const d = await res.json().catch(() => ({}));
     if (res.ok) {
       const dir = dirPath, idx = mediaIdx;
+      navigator.vibrate?.(15);  // Android only; iOS ignores it
       return () => undoMove(d.dest, path, item, idx, dir);
     }
     showToast('Error: ' + (d.error || res.status));

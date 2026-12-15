@@ -4,6 +4,12 @@ body {
   color: #e0e0e0;
   font-family: system-ui, -apple-system, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh; /* excludes the collapsing mobile URL bar */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* transitions only: spinners and the toast's opacity fade are not spatial motion */
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 
 /* ── Browse view ─────────────────────────────────────────── */
