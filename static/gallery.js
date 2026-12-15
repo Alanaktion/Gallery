@@ -56,6 +56,7 @@ if (fitMode !== 'contain') fitMode = 'scale-down';
 function applyFitMode() {
   document.getElementById('fs-img').style.objectFit = fitMode;
   document.getElementById('fs-vid').style.objectFit = fitMode;
+  fsPeek.style.objectFit = fitMode;
   document.getElementById('btn-fit').classList.toggle('active', fitMode === 'contain');
   clearTimeout(zoomTimer);
   setZoom(false);
@@ -74,6 +75,7 @@ document.getElementById('btn-fit').addEventListener('click', toggleFitMode);
 
 const fsStage = document.getElementById('fs-stage');
 const fsImg = document.getElementById('fs-img');
+const fsPeek = document.getElementById('fs-peek');
 let zoomed = false;
 let zoomTimer = null;
 let drag = null;  // {x, y, left, top, moved} while a mouse drag-pan is in progress
@@ -171,14 +173,41 @@ const pointers = new Map();  // active touches on the stage: id → {x, y}
 let gesture = null;          // {x, y, time, panX, panY, axis, moved, noSwipe}
 let scale = 1, panX = 0, panY = 0;  // touch zoom, as a CSS transform
 let lastTap = null, tapTimer = null;
+let settling = false;  // a committed swipe is finishing its slide
 
 const fsMedia = () => {
   const vid = document.getElementById('fs-vid');
   return vid.style.display === 'block' ? vid : fsImg;
 };
 
+let peekDir = 0;  // which side the neighbour is on: 1 = next (right), -1 = previous, 0 = hidden
+
+function hidePeek() {
+  peekDir = 0;
+  fsPeek.style.display = 'none';
+  fsPeek.classList.remove('snapping');
+  fsPeek.style.transform = '';
+}
+
+// Show the neighbour in direction `dir` (1 next, -1 prev) offset by the drag distance
+function movePeek(dir, x) {
+  const item = dirMedia[mediaIdx + dir];
+  if (!item || item.type !== 'image') { hidePeek(); return; }
+  const src = mediaHref(item.name);
+  if (fsPeek.getAttribute('src') !== src) fsPeek.src = src;
+  peekDir = dir;
+  fsPeek.classList.remove('snapping');
+  fsPeek.style.display = 'block';
+  fsPeek.style.transform = `translateX(${x + dir * fsStage.clientWidth}px)`;
+}
+
 function resetSwipe(animate = false) {
   const el = fsMedia();
+  if (animate && peekDir) {
+    fsPeek.classList.add('snapping');
+    fsPeek.style.transform = `translateX(${peekDir * fsStage.clientWidth}px)`;
+    setTimeout(() => { if (!gesture) hidePeek(); }, 200);
+  } else hidePeek();
   for (const m of [fsImg, document.getElementById('fs-vid')]) {
     m.classList.toggle('snapping', animate && m === el);
     m.style.transform = '';
@@ -254,14 +283,19 @@ function dragSwipe(dx, dy) {
   const badge = document.getElementById('swipe-badge');
   if (gesture.axis === 'x') {
     const blocked = document.getElementById(dx < 0 ? 'btn-next' : 'btn-prev').disabled;
-    el.style.transform = `translateX(${blocked ? dx / 3 : dx}px)`;
+    const x = blocked ? dx / 3 : dx;
+    el.style.transform = `translateX(${x}px)`;
+    blocked ? hidePeek() : movePeek(dx < 0 ? 1 : -1, x);
     return;
   }
+  // The image stays put; the badge slides in from the edge the finger is moving toward
   const btn = swipeButton(dy);
-  el.style.transform = `translateY(${btn ? dy : dy / 3}px)`;
+  const p = Math.min(Math.abs(dy) / SWIPE_ACT_PX, 1);
+  const off = (1 - p) * (fsStage.clientHeight / 2 + 60) * (dy < 0 ? 1 : -1);
   badge.textContent = dy > 0 ? '🗑' : inFavDir() ? '☆' : '★';
-  badge.className = !btn ? '' :
-    (dy < 0 ? 'fav' : 'del') + (Math.abs(dy) > SWIPE_ACT_PX ? ' armed' : '');
+  badge.style.opacity = p;
+  badge.style.transform = `translate(-50%, calc(-50% + ${off}px)) scale(${p === 1 ? 1.2 : 1})`;
+  badge.className = !btn ? '' : (dy < 0 ? 'fav' : 'del') + (p === 1 ? ' armed' : '');
 }
 
 function endSwipe(dx, dy, ms) {
@@ -269,7 +303,19 @@ function endSwipe(dx, dy, ms) {
     const far = Math.abs(dx) > fsStage.clientWidth / 4;
     const flick = Math.abs(dx) > 30 && Math.abs(dx) / ms > 0.5;
     const btn = document.getElementById(dx < 0 ? 'btn-next' : 'btn-prev');
-    if ((far || flick) && !btn.disabled) { resetSwipe(); btn.click(); return; }
+    if ((far || flick) && !btn.disabled) {
+      // Finish the slide, then swap in the new image under a reset transform
+      const dir = dx < 0 ? 1 : -1, w = fsStage.clientWidth;
+      settling = true;
+      movePeek(dir, dx);
+      requestAnimationFrame(() => {
+        for (const m of [fsMedia(), fsPeek]) m.classList.add('snapping');
+        fsMedia().style.transform = `translateX(${-dir * w}px)`;
+        fsPeek.style.transform = 'translateX(0)';
+      });
+      setTimeout(() => { settling = false; btn.click(); resetSwipe(); }, 200);
+      return;
+    }
   } else if (Math.abs(dy) > SWIPE_ACT_PX) {
     swipeButton(dy)?.click();
   }
@@ -277,7 +323,7 @@ function endSwipe(dx, dy, ms) {
 }
 
 fsStage.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') return;
+  if (e.pointerType === 'mouse' || settling) return;
   if (zoomed) setZoom(false);  // mouse click-zoom left on, on a hybrid device
   if (e.isPrimary) pointers.clear();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -737,15 +783,14 @@ function updateFSMedia() {
     history.replaceState({ path: dirPath, fullscreen: true, mediaIdx }, '');
   }
   applyFitMode();
-  preloadNext();
+  preloadNeighbours();
 }
 
-let preloadImg = null;
-function preloadNext() {
-  const next = dirMedia[mediaIdx + 1];
-  if (!next || next.type !== 'image') return;
-  preloadImg = new Image();
-  preloadImg.src = mediaHref(next.name);
+let preloadImgs = [];  // held so the browser keeps the decoded images
+function preloadNeighbours() {
+  preloadImgs = [dirMedia[mediaIdx + 1], dirMedia[mediaIdx - 1]]
+    .filter(m => m && m.type === 'image')
+    .map(m => Object.assign(new Image(), { src: mediaHref(m.name) }));
 }
 
 function removeCurrentAndAdvance() {

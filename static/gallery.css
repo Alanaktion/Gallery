@@ -194,7 +194,7 @@ body {
 }
 #fs-stage { touch-action: none; -webkit-touch-callout: none; }
 #fs-stage.zoomed { overflow: auto; }
-#fs-img.snapping, #fs-vid.snapping { transition: transform 0.2s; }
+#fs-img.snapping, #fs-vid.snapping, #fs-peek.snapping { transition: transform 0.2s; }
 
 #fs-img, #fs-vid {
   width: 100%;
@@ -202,6 +202,16 @@ body {
   flex: none;
   object-fit: scale-down;
   display: block;
+}
+/* Neighbouring image revealed while swiping */
+#fs-peek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: scale-down;
+  display: none;
+  pointer-events: none;
 }
 #fs-img.zoomable { cursor: zoom-in; }
 /* Actual size; margin:auto centers without clipping the scrollable overflow */
@@ -517,7 +527,7 @@ body:has(#fullscreen.video-mode) .toast { bottom: calc(5rem + env(safe-area-inse
 }
 #swipe-badge.fav, #swipe-badge.del { display: flex; }
 #swipe-badge.fav { color: #ffd700; }
-#swipe-badge.armed { border-color: currentColor; transform: translate(-50%, -50%) scale(1.2); }
+#swipe-badge.armed { border-color: currentColor; }
 #swipe-badge.del { color: #ff6b6b; }
 
 button, a { touch-action: manipulation; }
