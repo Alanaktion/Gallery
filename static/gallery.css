@@ -25,8 +25,8 @@ body {
   align-items: center;
   gap: 0.25rem;
   font-size: 0.9rem;
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .crumb {
   cursor: pointer;
@@ -451,6 +451,18 @@ body:has(#fullscreen.video-mode) .toast { bottom: calc(5rem + env(safe-area-inse
 }
 .vid-slider.dragging .vid-hover-time { display: block; }
 @media (hover: hover) { .vid-slider:hover .vid-hover-time { display: block; } }
+
+@media (width < 960px) {
+  .item-label, .list-name {
+    white-space: normal;
+    overflow-wrap: anywhere; /* names often have no spaces */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .list-name { min-width: 0; }
+}
 
 @media (max-width: 600px) {
   .vid-volume { display: none; }
