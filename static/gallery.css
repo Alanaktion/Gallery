@@ -243,7 +243,7 @@ body {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  background: rgba(255,255,255,0.08);
+  background: rgba(0,0,0,0.35);
   border: none;
   color: #fff;
   font-size: 2.5rem;
@@ -257,7 +257,7 @@ body {
   transition: background 0.15s, opacity 0.3s;
   line-height: 1;
 }
-@media (hover: hover) { .nav-btn:hover:not(:disabled) { background: rgba(255,255,255,0.22); } }
+@media (hover: hover) { .nav-btn:hover:not(:disabled) { background: rgba(0,0,0,0.6); } }
 .nav-btn:disabled { opacity: 0.12; cursor: default; }
 #btn-prev { left: max(0.5rem, env(safe-area-inset-left)); }
 #btn-next { right: max(0.5rem, env(safe-area-inset-right)); }
@@ -286,18 +286,20 @@ body {
 .fs-info { display: flex; flex-direction: column; gap: 0.15rem; overflow: hidden; }
 #fs-name {
   font-size: 0.85rem;
-  color: #ddd;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 50vw;
 }
-#fs-counter { font-size: 0.72rem; color: #888; }
+#fs-counter { font-size: 0.72rem; color: #ccc; text-shadow: 0 1px 3px rgba(0,0,0,0.9); }
 
 .fs-actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
 .act-btn {
-  background: rgba(255,255,255,0.1);
-  border: 1px solid rgba(255,255,255,0.15);
+  /* dark backing keeps the icons legible over bright images */
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.3);
   color: #fff;
   padding: 0.4rem 0.85rem;
   border-radius: 4px;
@@ -307,8 +309,8 @@ body {
   white-space: nowrap;
   line-height: 1;
 }
-@media (hover: hover) { .act-btn:hover { background: rgba(255,255,255,0.22); } }
-.act-btn.active { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.35); }
+@media (hover: hover) { .act-btn:hover { background: rgba(60,60,60,0.8); } }
+.act-btn.active { background: rgba(90,90,90,0.75); border-color: rgba(255,255,255,0.55); }
 #btn-fav { color: #ffd700; }
 @media (hover: hover) { #btn-fav:hover { background: rgba(255,215,0,0.18); } }
 #btn-favdir { color: #ffd700; }
@@ -338,7 +340,7 @@ body {
   bottom: calc(1.5rem + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  background: #2a2a2a30;
+  background: rgba(30,30,30,0.88);
   color: #fff;
   padding: 0.5rem 1.5rem;
   border-radius: 20px;
@@ -391,12 +393,12 @@ body:has(#fullscreen.video-mode) .toast { bottom: calc(5rem + env(safe-area-inse
 #vid-play.playing .ico-pause { display: block; }
 #vid-mute.muted .ico-vol { display: none; }
 #vid-mute.muted .ico-muted { display: block; }
-#vid-loop:not(.active) { color: #888; }
+#vid-loop:not(.active) { color: #aaa; }
 
 .vid-time {
   flex-shrink: 0;
   font-size: 0.75rem;
-  color: #bbb;
+  color: #ddd;
   font-variant-numeric: tabular-nums;
   min-width: 2.5rem;
   text-align: center;
@@ -538,6 +540,26 @@ button, a { touch-action: manipulation; }
   .list-btn { min-height: 44px; }
   .vid-slider { height: 44px; }
   .vid-slider .vid-thumb { transform: scale(1); }
+
+  /* Actions move to a bottom-left pill, within thumb reach; the top bar keeps only the name */
+  .fs-actions {
+    position: fixed;  /* escapes .fs-bar, which stays at the top */
+    left: max(0.75rem, env(safe-area-inset-left));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 2rem;
+    background: rgba(0,0,0,0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .act-btn { border-radius: 50%; border-color: transparent; background: none; padding: 0; }
+  #btn-close { order: -1; margin-right: 0.5rem; }  /* leftmost, away from delete */
+  #fs-name { max-width: 100%; }
+  /* Clear the video bar and keep toasts above both */
+  #fullscreen.video-mode .fs-actions { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  body:has(#fullscreen[style*="block"]) .toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  body:has(#fullscreen.video-mode) .toast { bottom: calc(9.5rem + env(safe-area-inset-bottom)); }
 }
 
 /* ── Loading indicator ───────────────────────────────────── */
