@@ -38,6 +38,9 @@ body {
   cursor: pointer;
   color: #7ab8f5;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-decoration: none;
   /* button/link reset */
   appearance: none;
@@ -489,7 +492,7 @@ body:has(#fullscreen.video-mode) .toast { bottom: calc(5rem + env(safe-area-inse
     padding-left: max(0.5rem, env(safe-area-inset-left));
     padding-right: max(0.5rem, env(safe-area-inset-right));
   }
-  .toolbar .breadcrumb { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar .breadcrumb { flex-basis: 100%; }
   .view-btns { margin-left: auto; }
 }
 
@@ -536,30 +539,20 @@ button, a { touch-action: manipulation; }
 
 @media (pointer: coarse) {
   .view-btn, .danger-btn, .act-btn, .vid-btn, .toast button { min-width: 44px; min-height: 44px; }
-  .crumb { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  .crumb { display: inline-block; line-height: 44px; min-width: 44px; }  /* not flex: ellipsis needs a block container */
   .list-btn { min-height: 44px; }
   .vid-slider { height: 44px; }
   .vid-slider .vid-thumb { transform: scale(1); }
 
-  /* Actions move to a bottom-left pill, within thumb reach; the top bar keeps only the name */
-  .fs-actions {
-    position: fixed;  /* escapes .fs-bar, which stays at the top */
-    left: max(0.75rem, env(safe-area-inset-left));
-    bottom: max(0.75rem, env(safe-area-inset-bottom));
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 2rem;
-    background: rgba(0,0,0,0.55);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-  }
-  .act-btn { border-radius: 50%; border-color: transparent; background: none; padding: 0; }
-  #btn-close { order: -1; margin-right: 0.5rem; }  /* leftmost, away from delete */
+  /* Same top bar as desktop, but close becomes a back arrow at the left */
+  .fs-bar { gap: 0.5rem; }
+  .fs-actions { display: contents; }
+  #btn-close { order: -1; font-size: 0; }
+  #btn-close::before { content: "←"; font-size: 1.25rem; }
+  .fs-info { flex: 1; min-width: 0; }
   #fs-name { max-width: 100%; }
-  /* Clear the video bar and keep toasts above both */
-  #fullscreen.video-mode .fs-actions { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-  body:has(#fullscreen[style*="block"]) .toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
-  body:has(#fullscreen.video-mode) .toast { bottom: calc(9.5rem + env(safe-area-inset-bottom)); }
+  /* Keep toasts clear of the video bar */
+  body:has(#fullscreen.video-mode) .toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 }
 
 /* ── Loading indicator ───────────────────────────────────── */
